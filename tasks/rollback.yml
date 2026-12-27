@@ -1,0 +1,23 @@
+---
+# .. vim: foldmarker=[[[,]]]:foldmethod=marker
+#
+# Test the new rules before the service loads them, see nft__rollback_timeout.
+
+# The digest is only stored once a new connection succeeded with these files,
+# so rules that were rolled back are tested again at the next run.
+- name: ROLLBACK compute the digest of the configuration
+  ansible.builtin.shell: |
+    cat {{ nft_main_conf_path | quote }} {{ nft_conf_dir_path | quote }}/*.nft | sha256sum
+  register: nftables__register_digest
+  changed_when: false
+
+- name: ROLLBACK read the digest of the last working configuration
+  ansible.builtin.command:
+    cmd: "cat {{ nft__rollback_digest_path | quote }}"
+  register: nftables__register_working_digest
+  changed_when: false
+  failed_when: false
+
+- name: ROLLBACK load and test the new rules
+  ansible.builtin.include_tasks: rollback_load.yml
+  when: nftables__register_digest.stdout != nftables__register_working_digest.stdout

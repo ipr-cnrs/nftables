@@ -808,6 +808,30 @@ nft__service_override_content: 'etc/systemd/system/nftables.service.d/override.c
 nft__service_protect: true
                                                                    # ]]]
 
+# .. envvar:: nft__rollback_timeout [[[
+#
+# Protect against rules that lock Ansible out. Possible options :
+#
+# ``0``
+#   Default. No protection.
+#
+# Any other number of seconds (e.g. ``60``)
+#   When the configuration changed, load it, then open a new connection to the
+#   host. If that fails, the former rules are restored after this delay.
+#   Requires systemd.
+nft__rollback_timeout: 0
+                                                                   # ]]]
+# .. envvar:: nft__rollback_ruleset_path [[[
+#
+# Where to save the rules in use while the new ones are tested.
+nft__rollback_ruleset_path: '/run/nftables-rollback.nft'
+                                                                   # ]]]
+# .. envvar:: nft__rollback_digest_path [[[
+#
+# Where to store the digest of the last configuration that passed the test.
+nft__rollback_digest_path: '{{ nft_conf_dir_path }}/.working-digest'
+                                                                   # ]]]
+
 # .. envvar:: nft_fail2ban_service_override [[[
 #
 # Should the systemd unit override file for fail2ban.service be added?

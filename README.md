@@ -9,6 +9,7 @@
      * [With group_vars and host_vars](#with-group_vars-and-host_vars)
 1. [Configuration](#configuration)
      * [Fail2ban integration](#fail2ban-integration)
+    * [Lockout protection](#lockout-protection)
 1. [Development](#development)
 1. [License](#license)
 1. [Author Information](#author-information)
@@ -100,6 +101,7 @@ complexify his philosophy… (I'm pretty sure, i now did complexify it :D) ^^
 * **nft_service_enabled** : Set `nftables` service available at startup [default : `true`].
 * **nft_service_unit_from_role** : If the role should use its own service unit instead of the one provided by the distribution [default : `true`].
 * **nft__service_protect** : If systemd unit should protect system and home [default : `true`].
+* **nft__rollback_timeout** : Seconds before the former rules are restored if the new ones lock Ansible out, `0` to disable. See [Lockout protection](#lockout-protection) [default : `0`].
 * **nft_merged_groups** : If variables from the hosts Ansible groups should be merged [default : `false`].
 * **nft_merged_groups_dir** : The dictionary where the nftables group rules, named like the Ansible groups, are located in [default : `vars/`].
 * **nft_debug** : Toggle more verbose output on/off. [default: 'false'].
@@ -744,6 +746,22 @@ This role will create override file for `fail2ban` unit, unless
 it's not (yet) available on the host. This ensures :
 * The `fail2ban` unit is started after the `nftables` unit.
 * The `fail2ban` unit is restarted when `nftables` unit restarts.
+
+### Lockout protection
+
+With `nft__rollback_timeout: 60`, the role tests a changed configuration before
+the service uses it :
+1. It checks the syntax and saves the rules in use.
+1. It starts a systemd timer that restores them after 60 seconds.
+1. It loads the new rules, then opens a **new** connection to the host (the
+   current one is accepted as `established`, and proves nothing).
+1. If that works within half of the delay, it stops the timer. If not, the play
+   fails for this host, and the timer restores the former rules.
+
+After a rollback, the new configuration is still in `/etc` : fix it and run the
+role again before the host reboots or the service restarts. Rules that `nft`
+can't load back (such as those of `iptables-nft` using xtables extensions) can't
+be restored : in that case, the timer runs `nft_flush_cmd` instead.
 
 ## Development
 
