@@ -1,0 +1,62 @@
+---
+# .. vim: foldmarker=[[[,]]]:foldmethod=marker
+
+- name: ROLLBACK check the syntax of the new rules
+  ansible.builtin.command:
+    cmd: "{{ nft__bin_location }} --check --file {{ nft_main_conf_path | quote }}"
+  changed_when: false
+
+- name: ROLLBACK stop a timer left by an earlier run
+  ansible.builtin.command:
+    cmd: "systemctl stop nftables-rollback.timer"
+  changed_when: false
+  failed_when: false
+
+- name: ROLLBACK save the rules in use
+  ansible.builtin.shell: |
+    umask 077
+    { echo 'flush ruleset'; {{ nft__bin_location }} --stateless list ruleset; } > {{ nft__rollback_ruleset_path | quote }}
+  changed_when: false
+
+- name: ROLLBACK arm the timer
+  ansible.builtin.command:
+    argv:
+      - systemd-run
+      - --unit=nftables-rollback
+      - --collect
+      - "--on-active={{ nft__rollback_timeout | int }}s"
+      - --timer-property=AccuracySec=1s
+      - /bin/sh
+      - -c
+      # If the saved rules can't be loaded again, reopen the host.
+      - "{{ nft__bin_location }} -f {{ nft__rollback_ruleset_path | quote }} || {{ nft__bin_location }} {{ nft_flush_cmd }}"
+  changed_when: true
+
+- name: ROLLBACK load the new rules
+  ansible.builtin.command:
+    cmd: "{{ nft__bin_location }} -f {{ nft_main_conf_path | quote }}"
+  changed_when: true
+
+# The current connection is "established": only a new one tests the rules.
+- name: ROLLBACK close the current connection
+  ansible.builtin.meta: reset_connection
+
+- name: ROLLBACK open a new connection
+  ansible.builtin.wait_for_connection:
+    connect_timeout: 5
+    sleep: 2
+    # Give up well before the timer, whose rollback would let us in again.
+    timeout: "{{ (nft__rollback_timeout | int / 2) | int }}"
+
+- name: ROLLBACK stop the timer
+  ansible.builtin.command:
+    cmd: "systemctl stop nftables-rollback.timer"
+  changed_when: false
+
+- name: ROLLBACK store the digest of the working configuration
+  ansible.builtin.copy:
+    content: "{{ nftables__register_digest.stdout }}\n"
+    dest: "{{ nft__rollback_digest_path }}"
+    owner: root
+    group: root
+    mode: '0600'
